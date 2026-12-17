@@ -75,7 +75,7 @@ Set `reset` after changing the location or length of the poll list, or the conne
 | +0.5 | `custom_trigger` | BOOL | manual trigger, reset automatically after a valid response or a timeout |
 | +0.6 | `request` | BOOL | reserved |
 | +0.7 | `request_fo` | BOOL | reserved |
-| +2 | `try_times` | INT | number of intervals before a timeout, see "Timeout" |
+| +2 | `try_times` | INT | number of consecutive lost responses tolerated, see "Timeout" |
 | +4 | `send_DB` | INT | send block number; 0 is initialized to the data block of the poll list |
 | +6 | `send_start` | INT | start byte of the request in the send block, must be even |
 | +8 | `recv_DB` | INT | receive block number |
@@ -105,7 +105,7 @@ For function codes 15 and 16, `MBAP_length` is 7 + number of data bytes to write
 |---|---|---|
 | +0.0 | BOOL | device working |
 | +0.1 | BOOL | device data invalid |
-| +0.2 | BOOL | data received: set by a valid response, reset by a timeout, a pause or an erroneous response |
+| +0.2 | BOOL | data received: set by the call that receives a valid response, reset by the next call. Read it after the call of the block, in the same cycle |
 | +0.3 | BOOL | poll paused |
 | +1 | BYTE | unit ID |
 | +2 | BYTE | Modbus function code |
@@ -118,25 +118,26 @@ Make the receive area long enough, as the block does not check its bounds: a rea
 ### Polling
 
 - One poll is sent every `interval_time`, in turn. The period of each poll is about `interval_time` × number of polls that are not paused.
-- A poll is paused when `enable` is FALSE, or when both `periodicity` and `custom_trigger` are FALSE: it is skipped, its wait counter is cleared, and the working and invalid flags and the data in the receive area are kept.
+- A poll is paused when `enable` is FALSE, or when both `periodicity` and `custom_trigger` are FALSE: it is skipped, its wait counter and timeout are cleared, and the working and invalid flags and the data in the receive area are kept.
+- When all polls are paused, nothing is sent.
 - A manually triggered poll is sent again each time its turn comes, until a valid response or a timeout, so the same write command may be sent more than once.
 
 ### Receiving
 
-- The transaction ID of the response identifies the poll, and the data is written to the receive area of that poll.
-- A response is valid when its protocol ID is 0, its `MBAP_length` is greater than 3 and its function code equals that of the request: the working flag is set, and the invalid flag and the wait counter are cleared.
+- TCP does not keep message boundaries: one receive may hold several responses, or only part of one. The block collects the received bytes and takes complete frames out of them by `MBAP_length`. Bytes that do not start with a valid MBAP header (protocol ID 0, `MBAP_length` 3 to 254) are dropped, and so is an incomplete frame that is still incomplete after a whole `interval_time`.
+- The transaction ID of the response identifies the poll, and the data is written to the receive area of that poll. A response whose transaction ID belongs to no poll is dropped.
+- A response is valid when its `MBAP_length` is greater than 3 and its function code equals that of the request: the working flag is set, the invalid flag, the wait counter and the timeout are cleared, and `custom_trigger` is reset.
 - Any other response (e.g. a Modbus exception response) sets the invalid flag and clears the working flag at once. The wait counter is not cleared, and the data in the receive area is kept.
 
 ### Timeout
 
-- After every `interval_time`, the wait counters of all polls that are not paused increase by 1, not only that of the current poll.
-- A poll times out when its wait counter exceeds `try_times`, i.e. after about (`try_times` + 1) × `interval_time` without a valid response. The invalid flag is then set, and the working flag and `custom_trigger` are reset.
-- `try_times` must not be less than the number of polls that are not paused, otherwise polls time out even when the communication is normal. To tolerate n consecutive lost responses, `try_times` should be at least number of polls × (n + 1).
+- The wait counter of a poll counts its requests that got no valid response; it increases by 1 each time the poll is sent.
+- One `interval_time` after a request, the poll times out when its wait counter exceeds `try_times`, i.e. when `try_times` + 1 consecutive requests got no valid response. The invalid flag is then set, and the working flag and `custom_trigger` are reset.
+- `try_times` is therefore the number of consecutive lost responses that is tolerated, independent of the number of polls.
 
 ## Usage requirements
 
-- **The first poll in the list must be a periodic poll that is always enabled.** When the block skips paused polls and wraps from the end of the list to its start, it does not check again whether the first poll is paused. If the first poll is a write command that has not been triggered, it may still be sent.
-- `interval_time` should be longer than the response time of the device. If a response arrives after the next inquiry has started, the data still goes to the correct receive area, but the `custom_trigger` that is reset is that of the current poll.
+- `interval_time` should be longer than the response time of the device. A response that arrives after the next inquiry has started still goes to the correct receive area, but the poll may already have been counted as unanswered.
 
 ## Call example
 
@@ -256,7 +257,5 @@ This is an SCL example for Step 7 V5.5. It connects to `192.168.0.10:502`, reads
 |---|---|
 | The block does nothing and `reset` stays TRUE | the `data` pointer is wrong: data block number 0, not of type BYTE, or not in a data block |
 | All polls time out | no connection; check `local_device_id`, the IP address, the port, `rem_tsap_id_len`, and whether the connection ID is duplicated |
-| With many polls, timeouts recur although the communication is normal | `try_times` is less than the number of polls that are not paused |
 | A response arrives but the data is invalid | the device returns an exception response; check the function code, start address and quantity |
-| A write command is sent without being triggered | the first poll in the list is not a periodic poll that is always enabled |
 | The CPU stops with a data block access error | a receive or send block does not exist or is too short |
