@@ -10,19 +10,24 @@
 |---|---|
 | `MT_Poll(step7).scl` | Step 7（S7-300/400） |
 | `MT_Poll(pcs7).scl` | PCS7，参数和程序逻辑与 Step 7 版相同，增加了 `S7_shortcut`、`S7_dynamic` 等属性 |
-| `MT.yaml` | 连接与轮询的配置示例（YAML） |
+| `MT.yaml` | 连接与轮询的配置示例，供 SCL 代码生成工具 [S7_SCL_Gen](https://github.com/goosy/S7_SCL_Gen) 使用；直接使用功能块时不需要 |
+| `tools/`、`deno.json` | 发布前的 PLC 测试，见 [tools/README.zh-cn.md](tools/README.zh-cn.md)；使用功能块时不需要 |
 
 ## 依赖
 
-项目中需要有以下标准库块：
+CPU 须为带集成 PN 口、支持开放式用户通信的 S7-300/400。每个 MT_Poll 实例占用一个 TCP 连接，可用的连接数见 CPU 的技术数据。
 
-| 块 | 编号 |
-|---|---|
-| `TSEND` | FB63 |
-| `TRCV` | FB64 |
-| `TCON` | FB65 |
-| `TDISCON` | FB66 |
-| `TON` | SFB4 |
+项目中需要有以下块，从 STEP 7 的 Standard Library 复制：
+
+| 符号 | 块 | 库中的位置 |
+|---|---|---|
+| `TSEND` | FB63 | Communication Blocks |
+| `TRCV` | FB64 | Communication Blocks |
+| `TCON` | FB65 | Communication Blocks |
+| `TDISCON` | FB66 | Communication Blocks |
+| `TON` | SFB4 | System Function Blocks |
+
+源文件按符号名引用这些块，编译前符号表中须有上表的符号，并为 `MT_Poll` 分配一个空闲的 FB 号，例如 FB344。
 
 ## 参数
 
@@ -41,10 +46,28 @@
 | 成员 | 默认值 | 说明 |
 |---|---|---|
 | `id` | `W#16#1` | 连接 ID，同一 CPU 内每个连接必须不同 |
-| `local_device_id` | `B#16#2` | 本地通信接口的设备号，取决于 CPU 型号、机架和接口 |
+| `local_device_id` | `B#16#2` | 本地通信接口的设备号，取决于 CPU 型号、机架和接口，见下表 |
 | `rem_staddr[1..4]` | `192.168.0.1` | 远程 IP 地址，每字节一段 |
 | `rem_tsap_id[1..2]` | `B#16#1, B#16#F6` | 远程端口，高字节在前，默认 502 |
 | `rem_tsap_id_len` | `B#16#0` | 必须设为 `B#16#2` |
+
+`local_device_id` 与 CPU 的对应关系（使用 CPU 集成的 PN 口）：
+
+| CPU | 接口 | `local_device_id` |
+|---|---|---|
+| IM151-8 PN/DP | | `B#16#1` |
+| CPU 31x-2 PN/DP、CPU 314C-2 PN/DP、IM154-8 PN/DP | | `B#16#2` |
+| CPU 317-2 PN/DP | X2 | `B#16#2` |
+| CPU 317-2 PN/DP | X4 | `B#16#4` |
+| CPU 315T-3 PN/DP、CPU 317T-3 PN/DP、CPU 317TF-3 PN/DP | | `B#16#3` |
+| CPU 319-3 PN/DP | X3 | `B#16#3` |
+| CPU 319-3 PN/DP | X4 | `B#16#4` |
+| CPU 412-2 PN、CPU 414-3 PN/DP、CPU 416-3 PN/DP | | `B#16#5` |
+| CPU 412-5H、414-5H、416-5H、417-5H PN/DP | X5 | 机架 0：`B#16#5`，机架 1：`B#16#15` |
+| CPU 410-5H | X5 | 机架 0：`B#16#5`，机架 1：`B#16#15` |
+| CPU 410-5H | X8 | 机架 0：`B#16#8`，机架 1：`B#16#18` |
+
+接口编号和机架号可在硬件组态中看到。
 
 ### 输入输出
 

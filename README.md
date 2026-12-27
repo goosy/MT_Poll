@@ -10,19 +10,24 @@ Makes the PLC a ModbusTCP master (client) that polls one remote `IP:port` throug
 |---|---|
 | `MT_Poll(step7).scl` | Step 7 (S7-300/400) |
 | `MT_Poll(pcs7).scl` | PCS7: same parameters and program logic as the Step 7 version, with attributes added (`S7_shortcut`, `S7_dynamic`, ...) |
-| `MT.yaml` | example configuration of connections and polls (YAML) |
+| `MT.yaml` | example configuration of connections and polls for the SCL code generator [S7_SCL_Gen](https://github.com/goosy/S7_SCL_Gen); not needed to use the block directly |
+| `tools/`, `deno.json` | PLC test for use before a release, see [tools/README.md](tools/README.md); not needed to use the block |
 
 ## Dependencies
 
-The project needs these standard library blocks:
+The CPU must be an S7-300/400 with an integrated PN interface that supports open user communication. Each instance of MT_Poll uses one TCP connection; the technical data of the CPU give the number available.
 
-| Block | Number |
-|---|---|
-| `TSEND` | FB63 |
-| `TRCV` | FB64 |
-| `TCON` | FB65 |
-| `TDISCON` | FB66 |
-| `TON` | SFB4 |
+The project needs these blocks, copied from the Standard Library of STEP 7:
+
+| Symbol | Block | Place in the library |
+|---|---|---|
+| `TSEND` | FB63 | Communication Blocks |
+| `TRCV` | FB64 | Communication Blocks |
+| `TCON` | FB65 | Communication Blocks |
+| `TDISCON` | FB66 | Communication Blocks |
+| `TON` | SFB4 | System Function Blocks |
+
+The sources refer to these blocks by symbol: before compiling, the symbol table must contain the symbols above and a free FB number for `MT_Poll`, e.g. FB344.
 
 ## Parameters
 
@@ -41,10 +46,28 @@ These members of `TCON_Parameters` are set for each connection; the others keep 
 | Member | Default | Description |
 |---|---|---|
 | `id` | `W#16#1` | connection ID, must be different for each connection in a CPU |
-| `local_device_id` | `B#16#2` | device ID of the local communication interface, depends on the CPU model, rack and interface |
+| `local_device_id` | `B#16#2` | device ID of the local communication interface, depends on the CPU model, rack and interface, see the table below |
 | `rem_staddr[1..4]` | `192.168.0.1` | remote IP address, one part per byte |
 | `rem_tsap_id[1..2]` | `B#16#1, B#16#F6` | remote port, high byte first, 502 by default |
 | `rem_tsap_id_len` | `B#16#0` | must be set to `B#16#2` |
+
+`local_device_id` of each CPU, for its integrated PN interface:
+
+| CPU | Interface | `local_device_id` |
+|---|---|---|
+| IM151-8 PN/DP | | `B#16#1` |
+| CPU 31x-2 PN/DP, CPU 314C-2 PN/DP, IM154-8 PN/DP | | `B#16#2` |
+| CPU 317-2 PN/DP | X2 | `B#16#2` |
+| CPU 317-2 PN/DP | X4 | `B#16#4` |
+| CPU 315T-3 PN/DP, CPU 317T-3 PN/DP, CPU 317TF-3 PN/DP | | `B#16#3` |
+| CPU 319-3 PN/DP | X3 | `B#16#3` |
+| CPU 319-3 PN/DP | X4 | `B#16#4` |
+| CPU 412-2 PN, CPU 414-3 PN/DP, CPU 416-3 PN/DP | | `B#16#5` |
+| CPU 412-5H, 414-5H, 416-5H, 417-5H PN/DP | X5 | rack 0: `B#16#5`, rack 1: `B#16#15` |
+| CPU 410-5H | X5 | rack 0: `B#16#5`, rack 1: `B#16#15` |
+| CPU 410-5H | X8 | rack 0: `B#16#8`, rack 1: `B#16#18` |
+
+The hardware configuration shows the interface and rack numbers.
 
 ### In/outs
 

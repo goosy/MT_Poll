@@ -1,3 +1,9 @@
 *.zip
 /test
 /MT_Loop.scl
+
+# Deno
+deno.lock
+
+# generated PLC test
+s7pro/

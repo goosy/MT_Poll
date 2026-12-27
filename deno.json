@@ -1,0 +1,6 @@
+{
+  "tasks": {
+    "server": "deno run --allow-net tools/fault_server.js",
+    "gen": "deno run --allow-read --allow-write=s7pro tools/gen_tester.js"
+  }
+}
