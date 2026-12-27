@@ -4,7 +4,7 @@
 //**************************************************************************************
 FUNCTION_BLOCK "MT_Poll"
 TITLE='modbusTCP polling'
-VERSION:'1.6'
+VERSION:'1.7'
 KNOW_HOW_PROTECT
 AUTHOR:Goosy
 NAME:MTPoll
