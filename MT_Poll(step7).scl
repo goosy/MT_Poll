@@ -123,6 +123,17 @@ BEGIN
         reset := FALSE;
     END_IF;
 
+    // The received flag lasts from the call that sets it to the next call
+    IF received_set THEN
+        FOR index := 0 TO poll_length - 1 BY 1 DO
+            offset := poll_base + index * 16;
+            t_recv_DB := WORD_TO_BLOCK_DB(w_poll_DB).DW[offset + 8];
+            t_recv_start := WORD_TO_INT(WORD_TO_BLOCK_DB(w_poll_DB).DW[offset + 10]);
+            WORD_TO_BLOCK_DB(t_recv_DB).DX[t_recv_start, 2] := FALSE;
+        END_FOR;
+        received_set := FALSE;
+    END_IF;
+
     // disconnect
     disconnect (
         REQ     := discon_trigger,
@@ -226,7 +237,6 @@ BEGIN
         // remaining cycles of the round
         send_trigger := FALSE;
     END_IF;
-    offset := poll_base + poll_index * 16;
 
     // connect
     connect (
@@ -234,17 +244,21 @@ BEGIN
         ID      := TCON_Parameters.id,
         CONNECT := TCON_Parameters);
 
-    // request of the current poll
-    w_send_DB := WORD_TO_BLOCK_DB(w_poll_DB).DW[offset + 4];
-    send_start := WORD_TO_INT(WORD_TO_BLOCK_DB(w_poll_DB).DW[offset + 6]);
-    send_length := WORD_TO_INT(WORD_TO_BLOCK_DB(w_send_DB).DW[send_start + 4]) + 6;
+    // request of the current poll; without one, no send area may be accessed
+    IF has_poll THEN
+        offset := poll_base + poll_index * 16;
+        w_send_DB := WORD_TO_BLOCK_DB(w_poll_DB).DW[offset + 4];
+        send_start := WORD_TO_INT(WORD_TO_BLOCK_DB(w_poll_DB).DW[offset + 6]);
+        send_length := WORD_TO_INT(WORD_TO_BLOCK_DB(w_send_DB).DW[send_start + 4]) + 6;
+
+        data_P.DataCount := send_length;
+        data_P.DB_Nummer := send_DB;
+        data_P.Byte_Pointer := DINT_TO_DWORD(INT_TO_DINT(send_start) * 8) OR DW#16#84000000;
+        WORD_TO_BLOCK_DB(w_send_DB).DW[send_start] := INT_TO_WORD(1000 + poll_index);   // P#0.0 MBAP_seq
+        WORD_TO_BLOCK_DB(w_send_DB).DW[send_start + 2] := W#16#0;                       // P#2.0 MBAP_protocol
+    END_IF;
 
     // send
-    data_P.DataCount := send_length;
-    data_P.DB_Nummer := send_DB;
-    data_P.Byte_Pointer := INT_TO_DWORD(send_start * 8) OR DW#16#84000000;
-    WORD_TO_BLOCK_DB(w_send_DB).DW[send_start] := INT_TO_WORD(1000 + poll_index);   // P#0.0 MBAP_seq
-    WORD_TO_BLOCK_DB(w_send_DB).DW[send_start + 2] := W#16#0;                       // P#2.0 MBAP_protocol
     send (
         REQ     := send_trigger,
         ID      := TCON_Parameters.id,
@@ -257,17 +271,6 @@ BEGIN
         ID      := TCON_Parameters.id,
         LEN     := 0,
         DATA    := buff);
-
-    // The received flag lasts from the call that sets it to the next call
-    IF received_set THEN
-        FOR index := 0 TO poll_length - 1 BY 1 DO
-            offset := poll_base + index * 16;
-            t_recv_DB := WORD_TO_BLOCK_DB(w_poll_DB).DW[offset + 8];
-            t_recv_start := WORD_TO_INT(WORD_TO_BLOCK_DB(w_poll_DB).DW[offset + 10]);
-            WORD_TO_BLOCK_DB(t_recv_DB).DX[t_recv_start, 2] := FALSE;
-        END_FOR;
-        received_set := FALSE;
-    END_IF;
 
     // Append the received bytes to the stream buffer
     IF receive.NDR THEN
